@@ -2,16 +2,44 @@ import { octokit } from "../config/github";
 import { upsertRepositoryFile } from "../repositories/repositoryFile.repository";
 import { findRepositoryByGithubId } from "../repositories/repository.repossitory";
 
+export function parseOwnerAndRepo(
+  fullName: string,
+  url: string,
+): { owner: string; repo: string } {
+  const slashIndex = fullName.indexOf("/");
+  if (slashIndex > 0 && slashIndex < fullName.length - 1) {
+    return {
+      owner: fullName.slice(0, slashIndex),
+      repo: fullName.slice(slashIndex + 1),
+    };
+  }
+
+  const urlMatch = url.match(/github\.com[/:]([^/]+)\/([^/.]+)/i);
+  if (urlMatch) {
+    return { owner: urlMatch[1], repo: urlMatch[2] };
+  }
+
+  throw new Error(
+    `Could not determine GitHub owner and repo from full_name "${fullName}" and url "${url}"`,
+  );
+}
+
 // 8.4  Fetch repository tree
 export async function getRepositoryTree(
   owner: string,
   repo: string,
   branch: string,
 ) {
+  const { data: branchData } = await octokit.rest.repos.getBranch({
+    owner,
+    repo,
+    branch,
+  });
+
   const response = await octokit.rest.git.getTree({
     owner,
     repo,
-    tree_sha: branch,
+    tree_sha: branchData.commit.commit.tree.sha,
     recursive: "true",
   });
 
@@ -32,19 +60,34 @@ export function filterRelevantFiles(tree: any[]) {
     ".pdf",
   ];
   const ignoredDirectories = ["node_modules/", "dist/", "build/", ".git/"];
-
+  const ignoredFiles = [
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lockb",
+  ];
   return tree.filter((item) => {
     if (item.type !== "blob") return false;
 
     const path = item.path || "";
+    const lowerPath = path.toLowerCase();
     const isIgnoredExtension = ignoredExtensions.some((extension) =>
-      path.toLowerCase().endsWith(extension),
-    );
-    const isIgnoredDirectory = ignoredDirectories.some((directory) =>
-      path.startsWith(directory),
+      lowerPath.endsWith(extension),
     );
 
-    return !isIgnoredExtension && !isIgnoredDirectory;
+    const isIgnoredDirectory = ignoredDirectories.some((directory) =>
+      lowerPath.startsWith(directory),
+    );
+
+    const isIgnoredFile = ignoredFiles.some((file) =>
+      lowerPath.endsWith(`/${file}`) || lowerPath === file,
+    );
+
+    return (
+      !isIgnoredExtension &&
+      !isIgnoredDirectory &&
+      !isIgnoredFile
+    );
   });
 }
 
@@ -137,51 +180,51 @@ export async function saveRepositoryFile(
 
 
 
-console.log("GitHub service loaded successfully.");
-// Add this at the end of githubservice.ts to test:
-(async () => {
-  try {
-    const GITHUB_REPO_ID = 940409929;
+// console.log("GitHub service loaded successfully.");
+// // Add this at the end of githubservice.ts to test:
+// (async () => {
+//   try {
+//     const GITHUB_REPO_ID = 940409929;
     
-    // Get the database repository ID by GitHub ID
-    const repository = await findRepositoryByGithubId(GITHUB_REPO_ID);
-    if (!repository) {
-      throw new Error(`Repository with GitHub ID ${GITHUB_REPO_ID} not found in database`);
-    }
+//     // Get the database repository ID by GitHub ID
+//     const repository = await findRepositoryByGithubId(GITHUB_REPO_ID);
+//     if (!repository) {
+//       throw new Error(`Repository with GitHub ID ${GITHUB_REPO_ID} not found in database`);
+//     }
     
-    console.log(`Found repository: ${repository.full_name} (DB ID: ${repository.id})`);
+//     console.log(`Found repository: ${repository.full_name} (DB ID: ${repository.id})`);
     
-    const tree = await getRepositoryTree(
-      "Akanksha-Singla",
-      "chat-application-backed",
-      "main",
-    );
-    const files = filterRelevantFiles(tree);
+//     const tree = await getRepositoryTree(
+//       "Akanksha-Singla",
+//       "chat-application-backed",
+//       "main",
+//     );
+//     const files = filterRelevantFiles(tree);
 
-    for (const file of files) {
-      const content = await getFileContent(
-        "Akanksha-Singla",
-        "chat-application-backed",
-        file.path!,
-        "main"
-      );
+//     for (const file of files) {
+//       const content = await getFileContent(
+//         "Akanksha-Singla",
+//         "chat-application-backed",
+//         file.path!,
+//         "main"
+//       );
       
-      console.log("FILE:", content.path);
-      console.log("SIZE:", content.size);
-      console.log("SHA:", content.sha);
+//       console.log("FILE:", content.path);
+//       console.log("SIZE:", content.size);
+//       console.log("SHA:", content.sha);
 
-      const savedFile = await saveRepositoryFile(
-        repository.id,  // Use database ID, not GitHub ID
-        {
-          path: content.path,
-          size: content.size,
-          sha: content.sha
-        }
-      );
+//       const savedFile = await saveRepositoryFile(
+//         repository.id,  // Use database ID, not GitHub ID
+//         {
+//           path: content.path,
+//           size: content.size,
+//           sha: content.sha
+//         }
+//       );
       
-      console.log("Saved file:", savedFile.path);
-    }
-  } catch (error) {
-    console.error(error);
-  }
-})();
+//       console.log("Saved file:", savedFile.path);
+//     }
+//   } catch (error) {
+//     console.error(error);
+//   }
+// })();

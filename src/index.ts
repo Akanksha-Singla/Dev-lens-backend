@@ -4,6 +4,7 @@ import cors from "cors"
 import { checkPgsqlConnection } from './config/pgsql.js';
 import userRoutes from './routes/user.routes.js';
 import repositoryRoutes from './routes/repository.routes.js';
+import llmRoutes from './routes/llm.route.js';
 
 const app = express();
 dotenv.config();
@@ -21,7 +22,7 @@ app.listen(port, () => {
 
 app.use("/api/users", userRoutes);
 app.use("/api/repositories", repositoryRoutes);
-
+app.use("/api/llm", llmRoutes);
 app.get('/', (req, res) => {
   res.send('Hello, World!');
 });

@@ -107,6 +107,11 @@ export async function indexRepository(req: Request, res: Response) {
             return res.status(409).json({ ResultCode: 409, ReturnMessage: "Repository is already being indexed" });
         }
 
+        await indexingQueue.add("index-repository", {
+            repositoryId,
+            indexingJobId: result.job.id,
+        });
+
         return res.status(202).json({
             ResultCode: 202,
             ReturnMessage: "Indexing job created successfully",

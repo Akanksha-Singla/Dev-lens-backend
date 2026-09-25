@@ -59,7 +59,7 @@ export async function start(repositoryId: number, userId: number) {
         const jobResult = await client.query(
             `INSERT INTO indexing_jobs (repository_id, job_id)
              VALUES ($1, $2)
-             RETURNING job_id, status`,
+             RETURNING id, repository_id, job_id, status`,
             [repositoryId, crypto.randomUUID()]
         );
 

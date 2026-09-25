@@ -2,7 +2,10 @@ import { Worker } from "bullmq";
 import { redisConnection } from "../config/redis";
 import { markJobProcessing, updateFilesProcessed, markJobCompleted, markJobFailed } from "../repositories/indexRepository";
 import { findRepositoryByRepositoryId, markRepositoryIndexed, markRepositoryFailed } from "../repositories/repository.repossitory";
-import { getRepositoryTree, getFileContent, filterRelevantFiles, saveRepositoryFile } from "../services/githubservice";
+import { getRepositoryTree, getFileContent, filterRelevantFiles, saveRepositoryFile, parseOwnerAndRepo } from "../services/githubservice";
+import { chunkCode } from "../utils/codeChunker";
+import { saveCodeChunks } from "../services/codeChunk.service";
+import { generateAndSaveChunkEmbedding } from "../services/embedding.service";
 
 const worker = new Worker(
     "repository-indexing",
@@ -27,7 +30,10 @@ const worker = new Worker(
             );
 
             // 2. Get GitHub owner and repository name
-            const [owner, repo] = repository.full_name.split("/");
+            const { owner, repo } = parseOwnerAndRepo(
+                repository.full_name,
+                repository.url,
+            );
 
             // 3. Fetch repository tree
             const tree = await getRepositoryTree(owner, repo, repository.default_branch);
@@ -59,7 +65,7 @@ const worker = new Worker(
                     file.path!,
                     repository.default_branch
                 );
-
+        
                 // 7. Save/update repository file
                 const savedFile = await saveRepositoryFile(repositoryId, {
                     path: content.path,
@@ -67,6 +73,23 @@ const worker = new Worker(
                     sha: content.sha,
                 });
 
+                    //process chunks
+                const chunks = chunkCode(content.content, 50);
+                console.log(`File: ${content.path} | Chunks: ${chunks.length}`);
+
+                    console.log(chunks);
+                //saved chunks
+                const savedChunks = await saveCodeChunks(repositoryId, savedFile.id, chunks);
+                    for (const chunk of savedChunks) {
+                        console.log(
+                            `Generating embedding for chunk ${chunk.id} (${content.path})`
+                        );
+
+                        await generateAndSaveChunkEmbedding(
+                            chunk.id,
+                            chunk.content
+                        );
+                    }
                 filesProcessed++;
                 console.log(`Saved file: ${savedFile.path}`);
 
@@ -82,7 +105,7 @@ const worker = new Worker(
                     );
                 }
             }
-
+            
             // 9. Mark indexing job completed
             const completedJob = await markJobCompleted(
                 indexingJobId,
