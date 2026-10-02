@@ -59,38 +59,49 @@ export function filterRelevantFiles(tree: any[]) {
     ".zip",
     ".pdf",
   ];
-  const ignoredDirectories = ["node_modules/", "dist/", "build/", ".git/"];
+
   const ignoredFiles = [
+    ".env",
+    ".env.local",
+    ".env.development",
+    ".env.production",
     "package-lock.json",
     "yarn.lock",
     "pnpm-lock.yaml",
-    "bun.lockb",
   ];
+
+  const ignoredDirectories = [
+    "node_modules/",
+    "dist/",
+    "build/",
+    ".git/",
+  ];
+
   return tree.filter((item) => {
     if (item.type !== "blob") return false;
 
     const path = item.path || "";
-    const lowerPath = path.toLowerCase();
+    const fileName = path.split("/").pop()?.toLowerCase() || "";
+
     const isIgnoredExtension = ignoredExtensions.some((extension) =>
-      lowerPath.endsWith(extension),
+      path.toLowerCase().endsWith(extension),
+    );
+
+    const isIgnoredFile = ignoredFiles.some(
+      (file) => file.toLowerCase() === fileName,
     );
 
     const isIgnoredDirectory = ignoredDirectories.some((directory) =>
-      lowerPath.startsWith(directory),
-    );
-
-    const isIgnoredFile = ignoredFiles.some((file) =>
-      lowerPath.endsWith(`/${file}`) || lowerPath === file,
+      path.toLowerCase().startsWith(directory),
     );
 
     return (
       !isIgnoredExtension &&
-      !isIgnoredDirectory &&
-      !isIgnoredFile
+      !isIgnoredFile &&
+      !isIgnoredDirectory
     );
   });
 }
-
 
 export async function getFileContent(
   owner: string,
