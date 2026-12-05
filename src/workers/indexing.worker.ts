@@ -1,8 +1,10 @@
+import "dotenv/config";
 import { Worker } from "bullmq";
 import { redisConnection } from "../config/redis";
 import { markJobProcessing, updateFilesProcessed, markJobCompleted, markJobFailed } from "../repositories/indexRepository";
 import { findRepositoryByRepositoryId, markRepositoryIndexed, markRepositoryFailed } from "../repositories/repository.repossitory";
 import { getRepositoryTree, getFileContent, filterRelevantFiles, saveRepositoryFile, parseOwnerAndRepo } from "../services/githubservice";
+import { getOctokitForUser } from "../services/githubAuth.service";
 import { chunkCode } from "../utils/codeChunker";
 import { saveCodeChunks } from "../services/codeChunk.service";
 import { generateAndSaveChunkEmbedding } from "../services/embedding.service";
@@ -35,8 +37,15 @@ const worker = new Worker(
                 repository.url,
             );
 
+            const github = await getOctokitForUser(repository.user_id);
+
             // 3. Fetch repository tree
-            const tree = await getRepositoryTree(owner, repo, repository.default_branch);
+            const tree = await getRepositoryTree(
+                github,
+                owner,
+                repo,
+                repository.default_branch,
+            );
 
             // 4. Filter relevant files
             const files = filterRelevantFiles(tree);
@@ -60,6 +69,7 @@ const worker = new Worker(
             // 6. Process files
             for (const file of files) {
                 const content = await getFileContent(
+                    github,
                     owner,
                     repo,
                     file.path!,

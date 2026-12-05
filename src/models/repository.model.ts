@@ -1,12 +1,13 @@
 export interface CreateRepositoryInput {
-  userId: number,
-  githubRepoId: number,
-  name: string,
-  fullName: string,
-  url: string,
-  defaultBranch: string,
-  createdAt: string,
-  updatedAt: string
+  userId: number;
+  githubRepoId: number;
+  name: string;
+  fullName: string;
+  url: string;
+  defaultBranch: string;
+  isPrivate?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface RepositoryResponse {
@@ -17,6 +18,7 @@ export interface RepositoryResponse {
     full_name: string;
     url: string;
     default_branch: string;
+    is_private: boolean;
     last_indexed_at: Date | null;
     created_at: Date;
     updated_at: Date;

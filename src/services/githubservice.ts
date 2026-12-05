@@ -1,6 +1,5 @@
-import { octokit } from "../config/github";
+import type { GitHubOctokitClient } from "../config/github.js";
 import { upsertRepositoryFile } from "../repositories/repositoryFile.repository";
-import { findRepositoryByGithubId } from "../repositories/repository.repossitory";
 
 export function parseOwnerAndRepo(
   fullName: string,
@@ -26,17 +25,18 @@ export function parseOwnerAndRepo(
 
 // 8.4  Fetch repository tree
 export async function getRepositoryTree(
+  github: GitHubOctokitClient,
   owner: string,
   repo: string,
   branch: string,
 ) {
-  const { data: branchData } = await octokit.rest.repos.getBranch({
+  const { data: branchData } = await github.rest.repos.getBranch({
     owner,
     repo,
     branch,
   });
 
-  const response = await octokit.rest.git.getTree({
+  const response = await github.rest.git.getTree({
     owner,
     repo,
     tree_sha: branchData.commit.commit.tree.sha,
@@ -59,46 +59,81 @@ export function filterRelevantFiles(tree: any[]) {
     ".zip",
     ".pdf",
   ];
-  const ignoredDirectories = ["node_modules/", "dist/", "build/", ".git/"];
+
   const ignoredFiles = [
+    ".env",
+    ".env.local",
+    ".env.development",
+    ".env.production",
     "package-lock.json",
     "yarn.lock",
     "pnpm-lock.yaml",
-    "bun.lockb",
   ];
+
+  const ignoredDirectories = [
+    "node_modules/",
+    "dist/",
+    "build/",
+    ".git/",
+    "coverage/",
+  ];
+
+  const ignoredSuffixes = [".pem", ".key", ".pfx", ".p12"];
+  const ignoredBasenames = [
+    "id_rsa",
+    "id_ed25519",
+    "credentials.json",
+    "service-account.json",
+  ];
+
   return tree.filter((item) => {
     if (item.type !== "blob") return false;
 
     const path = item.path || "";
-    const lowerPath = path.toLowerCase();
+    const normalizedPath = path.toLowerCase();
+    const fileName = path.split("/").pop()?.toLowerCase() || "";
+    const baseName = fileName.includes(".")
+      ? fileName.split(".")[0]
+      : fileName;
+
     const isIgnoredExtension = ignoredExtensions.some((extension) =>
-      lowerPath.endsWith(extension),
+      normalizedPath.endsWith(extension),
     );
+
+    const isIgnoredFile = ignoredFiles.some(
+      (file) => file.toLowerCase() === fileName,
+    );
+
+    const isEnvFile =
+      fileName === ".env" || fileName.startsWith(".env.");
+
+    const isSecretName =
+      ignoredSuffixes.some((suffix) => fileName.endsWith(suffix)) ||
+      ignoredBasenames.includes(baseName) ||
+      fileName.startsWith("secrets.");
 
     const isIgnoredDirectory = ignoredDirectories.some((directory) =>
-      lowerPath.startsWith(directory),
-    );
-
-    const isIgnoredFile = ignoredFiles.some((file) =>
-      lowerPath.endsWith(`/${file}`) || lowerPath === file,
+      normalizedPath.startsWith(directory),
     );
 
     return (
       !isIgnoredExtension &&
-      !isIgnoredDirectory &&
-      !isIgnoredFile
+      !isIgnoredFile &&
+      !isEnvFile &&
+      !isSecretName &&
+      !isIgnoredDirectory
     );
   });
 }
 
-
 export async function getFileContent(
+  github: GitHubOctokitClient,
   owner: string,
   repo: string,
   path: string,
   branch: string,
 ) {
-  const response = await octokit.rest.repos.getContent({
+  const response = await github.rest.repos.getContent({
     owner,
     repo,
     path,

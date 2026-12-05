@@ -25,7 +25,7 @@ describe("indexRepository controller", () => {
 
     const req = {
       params: { id: "9" },
-      query: { userId: "4" },
+      user: { id: 4 },
     } as any;
 
     const res = {
