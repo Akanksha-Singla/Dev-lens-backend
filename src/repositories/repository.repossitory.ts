@@ -6,8 +6,8 @@ import { CreateRepositoryInput, RepositoryResponse } from '../models/repository.
 export async function createRepository(data: CreateRepositoryInput): Promise<RepositoryResponse | false> {
     try {
         const query = `
-        INSERT INTO repositories (user_id, github_repo_id, name, full_name, url, default_branch, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        INSERT INTO repositories (user_id, github_repo_id, name, full_name, url, default_branch, is_private, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE($8::timestamptz, NOW()), COALESCE($9::timestamptz, NOW()))
         RETURNING
             id,
             user_id,
@@ -16,8 +16,11 @@ export async function createRepository(data: CreateRepositoryInput): Promise<Rep
             full_name,
             url,
             default_branch,
+            is_private,
+            last_indexed_at,
             created_at,
-            updated_at
+            updated_at,
+            status
     `;
 
         const values = [
@@ -27,8 +30,9 @@ export async function createRepository(data: CreateRepositoryInput): Promise<Rep
             data.fullName,
             data.url,
             data.defaultBranch,
-            data.createdAt,
-            data.updatedAt
+            data.isPrivate ?? false,
+            data.createdAt ?? null,
+            data.updatedAt ?? null,
         ];
 
         const result = await pgsqlPool.query<RepositoryResponse>(query, values);
@@ -46,6 +50,39 @@ export async function createRepository(data: CreateRepositoryInput): Promise<Rep
     }
 }
 
+export async function findRepositoryByUserAndGithubId(
+    userId: number,
+    githubRepoId: number,
+): Promise<RepositoryResponse | false> {
+    try {
+        const query = `
+        SELECT
+            id,
+            user_id,
+            github_repo_id,
+            name,
+            full_name,
+            url,
+            default_branch,
+            is_private,
+            last_indexed_at,
+            created_at,
+            updated_at,
+            status
+        FROM repositories
+        WHERE user_id = $1 AND github_repo_id = $2
+        LIMIT 1
+    `;
+
+        const result = await pgsqlPool.query<RepositoryResponse>(query, [userId, githubRepoId]);
+        const [repository] = result.rows;
+        return repository || false;
+    } catch (error) {
+        console.error('Error finding repository by user and GitHub ID:', error);
+        return false;
+    }
+}
+
 export async function findRepositoryByGithubId(githubRepoId: number): Promise<RepositoryResponse | false> {
     try {
         const query = `
@@ -57,6 +94,7 @@ export async function findRepositoryByGithubId(githubRepoId: number): Promise<Re
             full_name,
             url,
             default_branch,
+            is_private,
             last_indexed_at,
             created_at,
             updated_at,
@@ -89,6 +127,7 @@ export async function findRepositoryByRepositoryId(repositoryId: number, userId?
             full_name,
             url,
             default_branch,
+            is_private,
             last_indexed_at,
             created_at,
             updated_at,
@@ -121,6 +160,7 @@ export async function findRepositoriesByUserId(userId: number): Promise<Reposito
             full_name,
             url,
             default_branch,
+            is_private,
             last_indexed_at,
             created_at,
             updated_at,

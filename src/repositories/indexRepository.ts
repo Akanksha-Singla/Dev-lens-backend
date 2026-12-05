@@ -80,6 +80,29 @@ export async function start(repositoryId: number, userId: number) {
     }
 }
 
+export async function findLatestForRepository(repositoryId: number, userId: number) {
+    const query = `
+        SELECT
+            jobs.job_id,
+            jobs.status,
+            jobs.files_processed,
+            jobs.total_files,
+            jobs.error,
+            jobs.created_at,
+            jobs.started_at,
+            jobs.completed_at
+        FROM indexing_jobs AS jobs
+        INNER JOIN repositories AS repositories
+            ON repositories.id = jobs.repository_id
+        WHERE jobs.repository_id = $1 AND repositories.user_id = $2
+        ORDER BY jobs.created_at DESC
+        LIMIT 1
+    `;
+
+    const result = await pgsqlPool.query(query, [repositoryId, userId]);
+    return result.rows[0] || null;
+}
+
 export async function markJobProcessing(
     indexingJobId: number,
     totalFiles: number

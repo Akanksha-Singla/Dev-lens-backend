@@ -1,48 +1,108 @@
 import { Request, Response } from "express";
-import { CreateRepositoryInput } from "../models/repository.model";
 import {
     createRepository,
-    findRepositoryByGithubId,
     findRepositoryByRepositoryId,
+    findRepositoryByUserAndGithubId,
     findRepositoriesByUserId,
     deleteRepositoryById
 } from "../repositories/repository.repossitory";
 import * as indexingJobRepository from "../repositories/indexRepository";
 import { indexingQueue } from "../queues/indexing.queue";
+import { getOctokitForUser } from "../services/githubAuth.service";
 
-export async function createUserRepository(req: Request, res: Response) {
-    const { userId, githubRepoId, name, fullName, url, defaultBranch, createdAt, updatedAt }: CreateRepositoryInput = req.body;
+async function enqueueInitialIndex(repositoryId: number) {
+    const job = await indexingJobRepository.create({ repositoryId });
+    await indexingQueue.add("index-repository", {
+        repositoryId,
+        indexingJobId: job.id,
+    });
+}
+
+function githubApiErrorStatus(error: unknown): number {
+    const status = (error as { status?: number })?.status;
+    if (status === 403) return 403;
+    if (status === 404) return 422;
+    if (status === 429) return 429;
+    return 500;
+}
+
+export async function createUserRepository(_req: Request, res: Response) {
+    return res.status(410).json({
+        ResultCode: 410,
+        ReturnMessage: "Use POST /api/repositories/connect with { githubRepoId } instead",
+    });
+}
+
+export async function connectRepository(req: Request, res: Response) {
+    const userId = req.user!.id;
+    const githubRepoId = Number(req.body.githubRepoId);
+
+    if (!Number.isSafeInteger(githubRepoId) || githubRepoId <= 0) {
+        return res.status(400).json({
+            ResultCode: 400,
+            ReturnMessage: "A valid githubRepoId is required",
+        });
+    }
 
     try {
-        const existingRepository = await findRepositoryByGithubId(githubRepoId);
-        if (existingRepository) {
-            return res.status(400).json({ ResultCode: 400, ReturnMessage: "Repository with this GitHub ID already exists" });
+        const existing = await findRepositoryByUserAndGithubId(userId, githubRepoId);
+        if (existing) {
+            return res.status(409).json({
+                ResultCode: 409,
+                ReturnMessage: "This repository is already connected to your workspace",
+            });
         }
 
-        const repository = await createRepository({ userId, githubRepoId, name, fullName, url, defaultBranch, createdAt, updatedAt });
+        const octokit = await getOctokitForUser(userId);
+        const { data: repo } = await octokit.request("GET /repositories/{repository_id}", {
+            repository_id: githubRepoId,
+        });
+
+        const repository = await createRepository({
+            userId,
+            githubRepoId: repo.id,
+            name: repo.name,
+            fullName: repo.full_name,
+            url: repo.html_url,
+            defaultBranch: repo.default_branch,
+            isPrivate: repo.private,
+        });
+
         if (!repository) {
-            return res.status(400).json({ ResultCode: 400, ReturnMessage: "Failed to create repository" });
+            return res.status(500).json({
+                ResultCode: 500,
+                ReturnMessage: "Failed to connect repository",
+            });
         }
-        
-        const job = await indexingJobRepository.create({
-            repositoryId: repository.id
-        });
 
-        await indexingQueue.add("index-repository", {
-            repositoryId: repository.id,
-            indexingJobId: job.id,
+        await enqueueInitialIndex(repository.id);
+
+        return res.status(201).json({
+            ResultCode: 201,
+            ReturnMessage: "Repository connected successfully",
+            Responsedata: repository,
         });
-        return res.status(201).json({ ResultCode: 201, ReturnMessage: "Repository created successfully", Responsedata: repository });
     } catch (error) {
-        return res.status(500).json({ ResultCode: 500, ReturnMessage: "Failed to create repository" });
+        console.error("connectRepository failed:", error);
+        const status = githubApiErrorStatus(error);
+        const defaultMessage =
+            status === 422
+                ? "GitHub repository not found or not accessible with your account"
+                : status === 429
+                  ? "GitHub rate limit exceeded. Try again shortly."
+                  : status === 403
+                    ? "GitHub denied access to this repository"
+                    : "Failed to connect repository";
+
+        return res.status(status).json({
+            ResultCode: status,
+            ReturnMessage: defaultMessage,
+        });
     }
 }
 
 export async function getRepositories(req: Request, res: Response) {
-    const userId = Number(req.query.userId);
-    if (!Number.isInteger(userId) || userId <= 0) {
-        return res.status(400).json({ ResultCode: 400, ReturnMessage: "A valid userId is required" });
-    }
+    const userId = req.user!.id;
 
     try {
         const repositories = await findRepositoriesByUserId(userId);
@@ -54,9 +114,9 @@ export async function getRepositories(req: Request, res: Response) {
 
 export async function getRepositoryById(req: Request, res: Response) {
     const repositoryId = Number(req.params.id);
-    const userId = Number(req.query.userId);
-    if (!Number.isInteger(repositoryId) || repositoryId <= 0 || !Number.isInteger(userId) || userId <= 0) {
-        return res.status(400).json({ ResultCode: 400, ReturnMessage: "Valid repository id and userId are required" });
+    const userId = req.user!.id;
+    if (!Number.isInteger(repositoryId) || repositoryId <= 0) {
+        return res.status(400).json({ ResultCode: 400, ReturnMessage: "A valid repository id is required" });
     }
 
     try {
@@ -73,9 +133,9 @@ export async function getRepositoryById(req: Request, res: Response) {
 
 export async function deleteUserRepositoryById(req: Request, res: Response) {
     const repositoryId = Number(req.params.id);
-    const userId = Number(req.query.userId);
-    if (!Number.isInteger(repositoryId) || repositoryId <= 0 || !Number.isInteger(userId) || userId <= 0) {
-        return res.status(400).json({ ResultCode: 400, ReturnMessage: "Valid repository id and userId are required" });
+    const userId = req.user!.id;
+    if (!Number.isInteger(repositoryId) || repositoryId <= 0) {
+        return res.status(400).json({ ResultCode: 400, ReturnMessage: "A valid repository id is required" });
     }
 
     try {
@@ -92,9 +152,9 @@ export async function deleteUserRepositoryById(req: Request, res: Response) {
 
 export async function indexRepository(req: Request, res: Response) {
     const repositoryId = Number(req.params.id);
-    const userId = Number(req.query.userId);
-    if (!Number.isInteger(repositoryId) || repositoryId <= 0 || !Number.isInteger(userId) || userId <= 0) {
-        return res.status(400).json({ ResultCode: 400, ReturnMessage: "Valid repository id and userId are required" });
+    const userId = req.user!.id;
+    if (!Number.isInteger(repositoryId) || repositoryId <= 0) {
+        return res.status(400).json({ ResultCode: 400, ReturnMessage: "A valid repository id is required" });
     }
 
     try {
@@ -120,6 +180,25 @@ export async function indexRepository(req: Request, res: Response) {
     } catch (error) {
         console.error("Error creating indexing job:", error);
         return res.status(500).json({ ResultCode: 500, ReturnMessage: "Failed to create indexing job" });
+    }
+}
+
+export async function getIndexingStatus(req: Request, res: Response) {
+    const repositoryId = Number(req.params.id);
+    const userId = req.user!.id;
+    if (!Number.isInteger(repositoryId) || repositoryId <= 0) {
+        return res.status(400).json({ ResultCode: 400, ReturnMessage: "A valid repository id is required" });
+    }
+
+    try {
+        const job = await indexingJobRepository.findLatestForRepository(repositoryId, userId);
+        if (!job) {
+            return res.status(404).json({ ResultCode: 404, ReturnMessage: "Indexing job not found" });
+        }
+
+        return res.status(200).json({ ResultCode: 200, ReturnMessage: "Indexing status fetched successfully", Responsedata: job });
+    } catch (error) {
+        return res.status(500).json({ ResultCode: 500, ReturnMessage: "Failed to fetch indexing status" });
     }
 }
 // import { Request, Response } from "express";
