@@ -54,3 +54,5 @@ UI should use Vite proxy (`/api` → `http://localhost:3000`) and `withCredentia
 | GET | `/api/repositories/:id/impact` | Session | Import impact map |
 
 Run `sql/002_tier2.sql` for Tier 2 schema. Start `npm run dev` (API + indexing + sync workers). See `docs/tier2-webhooks.md` for Phase 2B.
+
+For architecture, end-to-end flows, and UI/API mapping, see [docs/working-and-flow.md](docs/working-and-flow.md).
