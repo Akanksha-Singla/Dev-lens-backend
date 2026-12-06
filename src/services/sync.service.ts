@@ -31,14 +31,38 @@ export async function checkRepositorySync(repositoryId: number) {
     return { enqueued: false, stale, remoteHead, indexed };
   }
 
+  await updateStatus(repository.id, "indexing");
+
+  if (!indexed) {
+    // Never completed a full index — incremental needs a base commit SHA.
+    const job = await indexingJobRepository.create({
+      repositoryId: repository.id,
+      jobType: "full",
+      refName: repository.default_branch,
+    });
+
+    await indexingQueue.add("index-repository", {
+      repositoryId: repository.id,
+      indexingJobId: job.id,
+      refName: repository.default_branch,
+    });
+
+    return {
+      enqueued: true,
+      stale,
+      remoteHead,
+      indexed,
+      jobId: job.job_id,
+      mode: "full" as const,
+    };
+  }
+
   const job = await indexingJobRepository.createIncremental({
     repositoryId: repository.id,
-    baseSha: indexed!,
+    baseSha: indexed,
     headSha: remoteHead,
     refName: repository.default_branch,
   });
-
-  await updateStatus(repository.id, "indexing");
 
   await indexingQueue.add("incremental-index", {
     repositoryId: repository.id,
@@ -48,7 +72,14 @@ export async function checkRepositorySync(repositoryId: number) {
     refName: repository.default_branch,
   });
 
-  return { enqueued: true, stale, remoteHead, indexed, jobId: job.job_id };
+  return {
+    enqueued: true,
+    stale,
+    remoteHead,
+    indexed,
+    jobId: job.job_id,
+    mode: "incremental" as const,
+  };
 }
 
 export async function runSyncPollForAllRepositories() {
