@@ -6,6 +6,7 @@ export interface RepositoryFileInput {
     language: string | null;
     size: number | null;
     contentHash: string | null;
+    refName: string;
 }
 
 export async function upsertRepositoryFile(
@@ -17,10 +18,11 @@ export async function upsertRepositoryFile(
             path,
             language,
             size,
-            content_hash
+            content_hash,
+            ref_name
         )
-        VALUES ($1, $2, $3, $4, $5)
-        ON CONFLICT (repository_id, path)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (repository_id, ref_name, path)
         DO UPDATE SET
             language = EXCLUDED.language,
             size = EXCLUDED.size,
@@ -42,12 +44,25 @@ export async function upsertRepositoryFile(
         data.path,
         data.language,
         data.size,
-        data.contentHash
+        data.contentHash,
+        data.refName,
     ];
 
     const result = await pgsqlPool.query(query, values);
 
     return result.rows[0];
+}
+
+export async function deleteRepositoryFileByPath(
+    repositoryId: number,
+    refName: string,
+    path: string,
+) {
+    await pgsqlPool.query(
+        `DELETE FROM repository_files
+         WHERE repository_id = $1 AND ref_name = $2 AND path = $3`,
+        [repositoryId, refName, path],
+    );
 }
 
 // const repoInfo = await octokit.rest.repos.get({ owner, repo });

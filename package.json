@@ -5,7 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
-    "dev": "concurrently -n api,worker -c blue,magenta \"tsx --watch src/index.ts\" \"tsx --watch src/workers/indexing.worker.ts\"",
+    "dev": "concurrently -n api,worker,sync -c blue,magenta,yellow \"tsx --watch src/index.ts\" \"tsx --watch src/workers/indexing.worker.ts\" \"tsx --watch src/workers/sync.worker.ts\"",
     "dev:api": "tsx --watch src/index.ts",
     "dev:worker": "tsx --watch src/workers/indexing.worker.ts",
     "dev:all": "npm run dev",

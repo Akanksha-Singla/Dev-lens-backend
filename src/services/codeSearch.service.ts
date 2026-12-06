@@ -4,7 +4,8 @@ import { searchSimilarChunks } from "../repositories/codeSearch.repository";
 export async function searchCode(
     repositoryId: number,
     question: string,
-    limit = 5
+    limit = 5,
+    refName?: string,
 ) {
     try{
             // 1. Convert the user's question into an embedding
@@ -16,7 +17,8 @@ export async function searchCode(
     const chunks = await searchSimilarChunks(
         repositoryId,
         embedding,
-        limit
+        limit,
+        refName,
     );
     if (chunks.length === 0) {
             console.log("No similar code chunks found.");

@@ -23,4 +23,8 @@ export interface RepositoryResponse {
     created_at: Date;
     updated_at: Date;
     status: string;
+    indexed_commit_sha?: string | null;
+    sync_enabled?: boolean;
+    last_sync_check_at?: Date | null;
+    index_stale?: boolean;
 }

@@ -202,7 +202,8 @@ export async function saveRepositoryFile(
         path: string;
         size: number;
         sha: string;
-    }
+    },
+    refName: string,
 ) {
     return await upsertRepositoryFile({
         repositoryId,
@@ -210,6 +211,7 @@ export async function saveRepositoryFile(
         language: getLanguage(file.path),
         size: file.size,
         contentHash: file.sha,
+        refName,
     });
 }
 

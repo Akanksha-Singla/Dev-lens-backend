@@ -10,11 +10,16 @@ import * as indexingJobRepository from "../repositories/indexRepository";
 import { indexingQueue } from "../queues/indexing.queue";
 import { getOctokitForUser } from "../services/githubAuth.service";
 
-async function enqueueInitialIndex(repositoryId: number) {
-    const job = await indexingJobRepository.create({ repositoryId });
+async function enqueueInitialIndex(repositoryId: number, refName?: string) {
+    const job = await indexingJobRepository.create({
+        repositoryId,
+        jobType: "full",
+        refName,
+    });
     await indexingQueue.add("index-repository", {
         repositoryId,
         indexingJobId: job.id,
+        refName,
     });
 }
 
@@ -75,7 +80,7 @@ export async function connectRepository(req: Request, res: Response) {
             });
         }
 
-        await enqueueInitialIndex(repository.id);
+        await enqueueInitialIndex(repository.id, repo.default_branch);
 
         return res.status(201).json({
             ResultCode: 201,

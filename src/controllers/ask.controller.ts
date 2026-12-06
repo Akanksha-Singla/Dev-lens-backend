@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { answerCodeQuestion } from "../services/rag.service";
+import { answerWorkspaceQuestion } from "../services/workspaceAsk.service";
 import { findRepositoryByRepositoryId } from "../repositories/repository.repossitory";
 
 export async function askQuestion(
@@ -7,12 +8,33 @@ export async function askQuestion(
     res: Response
 ) {
     try {
-        const { repositoryId, question } = req.body;
+        const { repositoryId, workspaceId, ref, question } = req.body;
         const userId = req.user!.id;
 
-        if (!repositoryId || !question) {
+        if (!question || typeof question !== "string") {
             return res.status(400).json({
-                message: "repositoryId and question are required"
+                message: "question is required",
+            });
+        }
+
+        if (repositoryId && workspaceId) {
+            return res.status(400).json({
+                message: "Provide either repositoryId or workspaceId, not both",
+            });
+        }
+
+        if (workspaceId) {
+            const result = await answerWorkspaceQuestion(
+                userId,
+                Number(workspaceId),
+                question,
+            );
+            return res.status(200).json(result);
+        }
+
+        if (!repositoryId) {
+            return res.status(400).json({
+                message: "repositoryId or workspaceId is required",
             });
         }
 
@@ -26,9 +48,15 @@ export async function askQuestion(
             });
         }
 
+        const refName =
+            typeof ref === "string" && ref.trim()
+                ? ref.trim()
+                : repository.default_branch;
+
         const result = await answerCodeQuestion(
             Number(repositoryId),
-            question
+            question,
+            refName,
         );
 
         return res.status(200).json(result);
