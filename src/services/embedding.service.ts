@@ -2,6 +2,9 @@ import { gemini } from "../config/gemini";
 import { updateCodeChunkEmbedding } from "../repositories/codeChunk.repository";
 
 export async function generateEmbedding(text: string): Promise<number[] | null> {
+   if (!text.trim()) {
+    return null;
+   }
    try{
     const response = await gemini.models.embedContent({
         model: "gemini-embedding-001",
@@ -26,12 +29,15 @@ export async function generateEmbedding(text: string): Promise<number[] | null> 
    }
 }
 
-export async function generateAndSaveChunkEmbedding(chunkId: number,content: string) {
+export async function generateAndSaveChunkEmbedding(chunkId: number, content: string) {
  try{
+    if (!content.trim()) {
+      return null;
+    }
     const embedding = await generateEmbedding(content);
-   
-    if(!embedding) {
-        throw new Error("Failed to generate embedding");
+
+    if (!embedding) {
+      throw new Error("Failed to generate embedding");
     }
     const savedChunk = await updateCodeChunkEmbedding(
         chunkId,

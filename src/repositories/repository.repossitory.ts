@@ -68,7 +68,11 @@ export async function findRepositoryByUserAndGithubId(
             last_indexed_at,
             created_at,
             updated_at,
-            status
+            status,
+            indexed_commit_sha,
+            sync_enabled,
+            last_sync_check_at,
+            index_stale
         FROM repositories
         WHERE user_id = $1 AND github_repo_id = $2
         LIMIT 1
@@ -98,7 +102,11 @@ export async function findRepositoryByGithubId(githubRepoId: number): Promise<Re
             last_indexed_at,
             created_at,
             updated_at,
-            status
+            status,
+            indexed_commit_sha,
+            sync_enabled,
+            last_sync_check_at,
+            index_stale
         FROM repositories
         WHERE github_repo_id = $1
         LIMIT 1
@@ -131,7 +139,11 @@ export async function findRepositoryByRepositoryId(repositoryId: number, userId?
             last_indexed_at,
             created_at,
             updated_at,
-            status
+            status,
+            indexed_commit_sha,
+            sync_enabled,
+            last_sync_check_at,
+            index_stale
         FROM repositories
         ${whereClause}
     `;
@@ -164,7 +176,11 @@ export async function findRepositoriesByUserId(userId: number): Promise<Reposito
             last_indexed_at,
             created_at,
             updated_at,
-            status
+            status,
+            indexed_commit_sha,
+            sync_enabled,
+            last_sync_check_at,
+            index_stale
         FROM repositories
         WHERE user_id = $1
         ORDER BY id
@@ -234,7 +250,8 @@ export async function updateStatus(
 
 
 export async function markRepositoryIndexed(
-    repositoryId: number
+    repositoryId: number,
+    indexedCommitSha?: string,
 ) {
     try {
         const query = `
@@ -242,12 +259,14 @@ export async function markRepositoryIndexed(
             SET
                 status = 'indexed',
                 last_indexed_at = NOW(),
+                indexed_commit_sha = COALESCE($2, indexed_commit_sha),
+                index_stale = false,
                 updated_at = NOW()
             WHERE id = $1
             RETURNING *;
         `;
 
-        const result = await pgsqlPool.query(query, [repositoryId]);
+        const result = await pgsqlPool.query(query, [repositoryId, indexedCommitSha ?? null]);
 
         if (result.rowCount === 0) {
             console.warn(`Repository with ID ${repositoryId} not found`);
@@ -262,6 +281,42 @@ export async function markRepositoryIndexed(
     }
 }
 
+
+export async function findSyncEnabledRepositories() {
+    const result = await pgsqlPool.query<RepositoryResponse>(
+        `SELECT id, user_id, github_repo_id, name, full_name, url, default_branch,
+                is_private, last_indexed_at, created_at, updated_at, status,
+                indexed_commit_sha, sync_enabled, last_sync_check_at, index_stale
+         FROM repositories
+         WHERE sync_enabled = true AND status != 'indexing'`,
+    );
+    return result.rows;
+}
+
+export async function updateRepositorySyncCheck(
+    repositoryId: number,
+    data: { indexStale: boolean; lastSyncCheckAt?: Date },
+) {
+    await pgsqlPool.query(
+        `UPDATE repositories
+         SET index_stale = $2, last_sync_check_at = COALESCE($3, NOW()), updated_at = NOW()
+         WHERE id = $1`,
+        [repositoryId, data.indexStale, data.lastSyncCheckAt ?? new Date()],
+    );
+}
+
+export async function setRepositorySyncEnabled(
+    repositoryId: number,
+    userId: number,
+    syncEnabled: boolean,
+) {
+    const result = await pgsqlPool.query(
+        `UPDATE repositories SET sync_enabled = $3, updated_at = NOW()
+         WHERE id = $1 AND user_id = $2 RETURNING id`,
+        [repositoryId, userId, syncEnabled],
+    );
+    return result.rowCount === 1;
+}
 
 export async function markRepositoryFailed(
     repositoryId: number

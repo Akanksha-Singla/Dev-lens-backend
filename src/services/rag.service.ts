@@ -3,13 +3,15 @@ import { generateAnswer } from "./llm.service";
 
 export async function answerCodeQuestion(
     repositoryId: number,
-    question: string
+    question: string,
+    refName?: string,
 ) {
     // 1. Retrieve relevant code chunks
     const chunks = await searchCode(
         repositoryId,
         question,
-        5
+        5,
+        refName,
     );
 
     // 2. Build context from retrieved chunks
@@ -17,6 +19,7 @@ export async function answerCodeQuestion(
         .map((chunk) => {
             return `
 File ID: ${chunk.repository_file_id}
+File: ${chunk.file_path ?? "unknown"}
 Lines: ${chunk.start_line}-${chunk.end_line}
 Similarity: ${chunk.similarity}
 

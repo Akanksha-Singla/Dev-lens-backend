@@ -48,4 +48,11 @@ UI should use Vite proxy (`/api` → `http://localhost:3000`) and `withCredentia
 | POST | `/api/auth/logout` | Session | Log out |
 | GET | `/api/github/repos` | Session | Repo picker list |
 | POST | `/api/repositories/connect` | Session | Connect repo by `githubRepoId` |
-| POST | `/api/llm/ask` | Session | RAG Q&A (owned repos only) |
+| POST | `/api/llm/ask` | Session | RAG Q&A — `repositoryId` or `workspaceId`, optional `ref` |
+| GET/PATCH | `/api/repositories/:id/sync*` | Session | Poll sync status and settings |
+| GET | `/api/workspaces` | Session | Cross-repo workspaces |
+| GET | `/api/repositories/:id/impact` | Session | Import impact map |
+
+Run `sql/002_tier2.sql` for Tier 2 schema. Start `npm run dev` (API + indexing + sync workers). See `docs/tier2-webhooks.md` for Phase 2B.
+
+For architecture, end-to-end flows, and UI/API mapping, see [docs/working-and-flow.md](docs/working-and-flow.md).

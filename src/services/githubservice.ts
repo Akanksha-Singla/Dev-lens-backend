@@ -148,18 +148,36 @@ export async function getFileContent(
     throw new Error(`Path is not a file: ${path}`);
   }
 
-  if (!response.data.content) {
+  const fileData = response.data;
+  let content: string;
+
+  if (fileData.content != null && fileData.content !== "") {
+    content = Buffer.from(fileData.content, "base64").toString("utf-8");
+  } else if (fileData.size === 0) {
+    // Empty files (e.g. blank .scss placeholders) omit or zero out `content`.
+    content = "";
+  } else if (fileData.download_url) {
+    // Files larger than ~1 MB return no inline content; fetch raw bytes.
+    const downloadResponse = await github.request({
+      method: "GET",
+      url: fileData.download_url,
+      headers: { accept: "application/vnd.github.raw" },
+    });
+    if (typeof downloadResponse.data === "string") {
+      content = downloadResponse.data;
+    } else {
+      content = Buffer.from(downloadResponse.data as ArrayBuffer).toString(
+        "utf-8",
+      );
+    }
+  } else {
     throw new Error(`No content returned for file: ${path}`);
   }
 
-  const content = Buffer.from(response.data.content, "base64").toString(
-    "utf-8",
-  );
-
   return {
-    path: response.data.path,
-    size: response.data.size,
-    sha: response.data.sha,
+    path: fileData.path,
+    size: fileData.size,
+    sha: fileData.sha,
     content,
   };
 }
@@ -202,7 +220,8 @@ export async function saveRepositoryFile(
         path: string;
         size: number;
         sha: string;
-    }
+    },
+    refName: string,
 ) {
     return await upsertRepositoryFile({
         repositoryId,
@@ -210,6 +229,7 @@ export async function saveRepositoryFile(
         language: getLanguage(file.path),
         size: file.size,
         contentHash: file.sha,
+        refName,
     });
 }
 

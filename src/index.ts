@@ -8,7 +8,10 @@ import repositoryRoutes from './routes/repository.routes.js';
 import llmRoutes from './routes/llm.route.js';
 import authRoutes from './routes/auth.routes.js';
 import githubRoutes from './routes/github.routes.js';
+import workspaceRoutes from './routes/workspace.routes.js';
+import webhookRoutes from './routes/webhook.routes.js';
 import { getMissingOAuthEnvVars } from './config/oauth.js';
+import { startSyncPollScheduler } from './queues/sync.queue.js';
 
 dotenv.config();
 
@@ -41,6 +44,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/github", githubRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/repositories", repositoryRoutes);
+app.use("/api/workspaces", workspaceRoutes);
+app.use("/api/webhooks", webhookRoutes);
 app.use("/api/llm", llmRoutes);
 
 app.get('/', (req, res) => {
@@ -49,4 +54,5 @@ app.get('/', (req, res) => {
 
 app.listen(port, () => {
   console.log(`Server is running at http://localhost:${port}`);
+  startSyncPollScheduler();
 });

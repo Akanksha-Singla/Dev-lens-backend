@@ -2,15 +2,25 @@ import crypto from "crypto";
 import { pgsqlPool } from '../config/pgsql';
 
 
-export async function create(data: { repositoryId: number }) {
+export async function create(data: {
+    repositoryId: number;
+    jobType?: string;
+    refName?: string;
+    baseSha?: string;
+    headSha?: string;
+}) {
     const jobId = crypto.randomUUID();
 
     const query = `
         INSERT INTO indexing_jobs (
             repository_id,
-            job_id
+            job_id,
+            job_type,
+            ref_name,
+            base_sha,
+            head_sha
         )
-        VALUES ($1, $2)
+        VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING
             id,
             repository_id,
@@ -23,12 +33,31 @@ export async function create(data: { repositoryId: number }) {
 
     const values = [
         data.repositoryId,
-        jobId
+        jobId,
+        data.jobType ?? "full",
+        data.refName ?? null,
+        data.baseSha ?? null,
+        data.headSha ?? null,
     ];
 
     const result = await pgsqlPool.query(query, values);
 
     return result.rows[0];
+}
+
+export async function createIncremental(data: {
+    repositoryId: number;
+    baseSha: string;
+    headSha: string;
+    refName: string;
+}) {
+    return create({
+        repositoryId: data.repositoryId,
+        jobType: "incremental",
+        refName: data.refName,
+        baseSha: data.baseSha,
+        headSha: data.headSha,
+    });
 }
 
 export async function start(repositoryId: number, userId: number) {
